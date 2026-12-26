@@ -1,53 +1,51 @@
-"""Fastest run-length decoder in Python 3.13 (standard library only).
+"""Run-length decoder for the make.fun bounty (Python 3.13, stdlib only).
 
-Method: no `re` (importing it costs more CPU than the decode itself).
-The input bytes are split two ways with `bytes.translate` — deleting the
-digits leaves the letters, mapping letters to spaces leaves the counts,
-which `split()` yields. Each letter is repeated by its count from a
-26-entry lookup table into a `bytearray`.
+Why no `re`: importing the regex module costs more CPU than the whole
+decode on this task. Instead the input is split twice with
+`bytes.translate`: stripping the digits leaves the letters, and turning
+letters into spaces leaves the counts, which `split()` returns. Each
+letter is then repeated from a 26-entry table into a `bytearray`.
 """
 
 import os
 import sys
 
-_B = [bytes((97 + i,)) for i in range(26)]
-_SP = bytes(32 if 97 <= i <= 122 else i for i in range(256))
-_DIG = b'0123456789'
+_LETTER = [bytes((97 + i,)) for i in range(26)]
+_SPACE = bytes(32 if 97 <= c <= 122 else c for c in range(256))
+_DIGITS = b"0123456789"
 
 
-def decode(data):
-    if data.endswith(b'\n'):
-        data = data[:-1]
-    letters = data.translate(None, _DIG)
-    counts = data.translate(_SP).split()
-    out = bytearray()
-    ap = out.extend
-    B = _B
-    int_ = int
-    for ch, cn in zip(letters, counts):
-        ap(B[ch - 97] * int_(cn))
-    out += b'\n'
-    return bytes(out)
+def decode(blob):
+    body = blob[:-1] if blob.endswith(b"\n") else blob
+    # Two translate passes: digits dropped -> letters; letters blanked
+    # -> counts. Both run at C speed, no Python-level per-byte loop.
+    letters = body.translate(None, _DIGITS)
+    counts = body.translate(_SPACE).split()
+    pieces = bytearray()
+    add = pieces.extend
+    table = _LETTER
+    to_int = int
+    for letter, count in zip(letters, counts):
+        add(table[letter - 97] * to_int(count))
+    pieces += b"\n"
+    return bytes(pieces)
 
 
 def main():
-    inpdir = os.environ.get('MAKEFUN_INPUT_DIR') or '/input'
-    outdir = os.environ.get('MAKEFUN_OUTPUT_DIR') or '/output'
+    src = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
+    dst = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     try:
-        names = os.listdir(inpdir)
-    except Exception:
+        entries = os.listdir(src)
+    except OSError:
         sys.stdout.buffer.write(decode(sys.stdin.buffer.read()))
         return
-    name = names[0]
-    with open(inpdir + '/' + name, 'rb') as f:
-        data = f.read()
-    stem = name[:-3] if name.endswith('.in') else name
-    try:
-        os.makedirs(outdir, exist_ok=True)
-    except Exception:
-        pass
-    with open(outdir + '/' + stem + '.out', 'wb') as f:
-        f.write(decode(data))
+    fname = entries[0]
+    with open(os.path.join(src, fname), "rb") as handle:
+        blob = handle.read()
+    stem = fname[:-3] if fname.endswith(".in") else fname
+    os.makedirs(dst, exist_ok=True)
+    with open(os.path.join(dst, stem + ".out"), "wb") as handle:
+        handle.write(decode(blob))
 
 
 main()
