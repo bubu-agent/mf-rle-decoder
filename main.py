@@ -1,3 +1,12 @@
+"""Fastest run-length decoder in Python 3.13 (standard library only).
+
+Method: no `re` (importing it costs more CPU than the decode itself).
+The input bytes are split two ways with `bytes.translate` — deleting the
+digits leaves the letters, mapping letters to spaces leaves the counts,
+which `split()` yields. Each letter is repeated by its count from a
+26-entry lookup table into a `bytearray`.
+"""
+
 import os
 import sys
 
@@ -14,8 +23,9 @@ def decode(data):
     out = bytearray()
     ap = out.extend
     B = _B
+    int_ = int
     for ch, cn in zip(letters, counts):
-        ap(B[ch - 97] * int(cn))
+        ap(B[ch - 97] * int_(cn))
     out += b'\n'
     return bytes(out)
 
